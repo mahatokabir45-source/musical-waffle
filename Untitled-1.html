@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Local Event & Community Hub</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:'Segoe UI',sans-serif;}
+body{background:#f4f4f8;color:#333;padding:20px;}
+h1{text-align:center;margin-bottom:20px;}
+.controls{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px;}
+input, select, button{padding:8px;border-radius:6px;border:1px solid #ccc;}
+button{cursor:pointer;background:#007bff;color:white;border:none;transition:0.3s;}
+button:hover{background:#0056b3;}
+.event-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:15px;}
+.event-card{padding:15px;border-radius:10px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,0.1);position:relative;cursor:pointer;}
+.event-card.workshop{border-left:6px solid #28a745;}
+.event-card.meetup{border-left:6px solid #ffc107;}
+.event-card.party{border-left:6px solid #dc3545;}
+.event-card .favorite{position:absolute;top:10px;right:10px;cursor:pointer;font-size:18px;}
+.modal{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);display:none;justify-content:center;align-items:center;}
+.modal-content{background:#fff;color:#333;padding:20px;border-radius:12px;width:90%;max-width:400px;position:relative;}
+.modal-content h2{margin-bottom:10px;}
+.modal-content button{margin-top:10px;}
+.close-btn{position:absolute;top:10px;right:10px;cursor:pointer;font-size:18px;color:#000;}
+.comments{max-height:150px;overflow-y:auto;margin-top:10px;border-top:1px solid #ccc;padding-top:10px;}
+.comment{padding:5px 0;border-bottom:1px solid #eee;}
+</style>
+</head>
+<body>
+
+<h1>Local Event & Community Hub</h1>
+
+<div class="controls">
+  <input type="text" id="searchInput" placeholder="Search events...">
+  <select id="categoryFilter">
+    <option value="">All Categories</option>
+    <option value="workshop">Workshop</option>
+    <option value="meetup">Meetup</option>
+    <option value="party">Party</option>
+  </select>
+  <input type="date" id="dateFilter">
+  <button onclick="addEvent()">Add Event</button>
+</div>
+
+<div class="event-list" id="eventList"></div>
+
+<!-- Modal for Event Details -->
+<div class="modal" id="eventModal">
+  <div class="modal-content">
+    <span class="close-btn" onclick="closeModal()">×</span>
+    <h2 id="modalTitle"></h2>
+    <p id="modalDate"></p>
+    <p id="modalCategory"></p>
+    <p>RSVPs: <span id="modalRSVP">0</span></p>
+    <button onclick="rsvpEvent()">RSVP</button>
+    <h3>Comments</h3>
+    <div class="comments" id="modalComments"></div>
+    <input type="text" id="commentInput" placeholder="Write a comment...">
+    <button onclick="addComment()">Add Comment</button>
+  </div>
+</div>
+
+<script>
+let selectedEventIndex = null;
+
+const defaultEvents = [
+  {title:'JS Workshop',category:'workshop',date:'2025-08-25',favorite:false,rsvps:0,comments:[]},
+  {title:'Frontend Meetup',category:'meetup',date:'2025-08-26',favorite:false,rsvps:0,comments:[]},
+  {title:'Community Party',category:'party',date:'2025-08-28',favorite:false,rsvps:0,comments:[]}
+];
+
+function getEvents(){ return JSON.parse(localStorage.getItem('events')||JSON.stringify(defaultEvents)); }
+function saveEvents(events){ localStorage.setItem('events',JSON.stringify(events)); }
+
+function renderEvents(){
+  const list = document.getElementById('eventList');
+  const search = document.getElementById('searchInput').value.toLowerCase();
+  const category = document.getElementById('categoryFilter').value;
+  const date = document.getElementById('dateFilter').value;
+  let events = getEvents();
+
+  events = events.filter(e=>{
+    return (!search || e.title.toLowerCase().includes(search))
+      && (!category || e.category===category)
+      && (!date || e.date===date);
+  });
+
+  list.innerHTML='';
+  events.forEach((e,i)=>{
+    const card = document.createElement('div');
+    card.className=`event-card ${e.category}`;
+    card.innerHTML=`<strong>${e.title}</strong><br>${e.date}<br>Category: ${e.category}
+      <span class="favorite" onclick="toggleFavorite(event, ${i})">${e.favorite?'★':'☆'}</span>
+      <span class="rsvp-count" style="position:absolute;bottom:10px;right:10px;">RSVP: ${e.rsvps || 0}</span>`;
+    card.onclick=()=>openModal(i);
+    list.appendChild(card);
+  });
+}
+
+function toggleFavorite(evt, i){
+  evt.stopPropagation();
+  let events = getEvents();
+  events[i].favorite = !events[i].favorite;
+  saveEvents(events);
+  renderEvents();
+}
+
+function addEvent(){
+  const title = prompt("Event Title:");
+  const category = prompt("Category (workshop, meetup, party):").toLowerCase();
+  const date = prompt("Date (YYYY-MM-DD):");
+  if(!title || !category || !date) return alert('All fields required!');
+  let events = getEvents();
+  events.push({title,category,date,favorite:false,rsvps:0,comments:[]});
+  saveEvents(events);
+  renderEvents(); // <-- ensures new event shows immediately
+}
+
+// Modal Functions
+function openModal(i){
+  selectedEventIndex = i;
+  const events = getEvents();
+  const e = events[i];
+  document.getElementById('modalTitle').textContent = e.title;
+  document.getElementById('modalDate').textContent = `Date: ${e.date}`;
+  document.getElementById('modalCategory').textContent = `Category: ${e.category}`;
+  document.getElementById('modalRSVP').textContent = e.rsvps || 0;
+  renderComments();
+  document.getElementById('eventModal').style.display='flex';
+}
+
+function closeModal(){
+  document.getElementById('eventModal').style.display='none';
+  selectedEventIndex = null;
+}
+
+function rsvpEvent(){
+  if(selectedEventIndex===null) return;
+  let events = getEvents();
+  events[selectedEventIndex].rsvps = (events[selectedEventIndex].rsvps || 0) + 1;
+  saveEvents(events);
+  document.getElementById('modalRSVP').textContent = events[selectedEventIndex].rsvps;
+  renderEvents();
+}
+
+function renderComments(){
+  if(selectedEventIndex===null) return;
+  const events = getEvents();
+  const commentsDiv = document.getElementById('modalComments');
+  commentsDiv.innerHTML='';
+  events[selectedEventIndex].comments.forEach(c=>{
+    const div = document.createElement('div');
+    div.className='comment';
+    div.textContent=c;
+    commentsDiv.appendChild(div);
+  });
+}
+
+function addComment(){
+  if(selectedEventIndex===null) return;
+  const input = document.getElementById('commentInput');
+  if(!input.value.trim()) return;
+  let events = getEvents();
+  events[selectedEventIndex].comments.push(input.value);
+  saveEvents(events);
+  input.value='';
+  renderComments();
+}
+
+// Filter inputs trigger
+document.getElementById('searchInput').addEventListener('input',renderEvents);
+document.getElementById('categoryFilter').addEventListener('change',renderEvents);
+document.getElementById('dateFilter').addEventListener('change',renderEvents);
+
+renderEvents();
+</script>
+
+</body>
+</html>
+
+
+
+
